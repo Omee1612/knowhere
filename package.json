@@ -1,0 +1,14 @@
+{
+  "name": "teach-the-alien",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A game where an AI alien knows only the words you teach it.",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20.12"
+  }
+}
