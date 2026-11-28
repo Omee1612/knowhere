@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { guardSpeech, checkCommand, parseLocally, meetsGoal, objectiveMet } from '../public/rules.js';
 import { nearest, rank } from '../public/memory.js';
-import { SCENE_VOCAB, CHAPTERS, PARTS, FIXED, shipBefore } from '../public/story.js';
+import { SCENE_VOCAB, CHAPTERS, PARTS, FIXED, HALF, shipBefore, repairsIn } from '../public/story.js';
 
 test('guard keeps taught words and alien noises', () => {
   assert.deepEqual(guardSpeech('Cup! zrrk... CUP?', ['cup']), { ok: true, text: 'cup zrrk cup!' });
@@ -109,4 +109,15 @@ test('every chapter repairs part of the ship, and the ship is whole at the end',
 test('"test" objectives accept any recognition attempt', () => {
   assert.ok(objectiveMet({ type: 'test' }, { type: 'recognize', word: 'cup', sure: false }, {}));
   assert.ok(!objectiveMet({ type: 'test' }, { type: 'command' }, {}));
+});
+
+test('every chapter repairs at least one visible ship part, ending with the whole ship', () => {
+  const seen = new Set();
+  for (let i = 0; i < CHAPTERS.length; i++) {
+    const done = repairsIn(i);
+    assert.ok(done.length, `chapter ${i + 1} repairs nothing visible`);
+    for (const p of done) { assert.ok(p.piece, `${p.id} has no visible piece`); assert.ok([HALF, FIXED].includes(p.level)); if (p.level === FIXED) seen.add(p.id); }
+  }
+  assert.deepEqual([...seen].sort(), PARTS.map(p => p.id).sort());
+  assert.deepEqual(repairsIn(1).map(p => [p.id, p.level]), [['scanner', HALF]]); // chapter 2: dish online, not calibrated
 });

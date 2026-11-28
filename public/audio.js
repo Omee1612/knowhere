@@ -13,8 +13,14 @@ function audio() {
 
 export function unlockAudio() {
   const a = audio();
-  if (a?.state === 'suspended') a.resume();
+  if (a?.state === 'suspended') return a.resume();
+  return Promise.resolve();
 }
+// The shared AudioContext (sound effects and ZIBO's voice). Browsers keep it suspended until the player interacts.
+export const audioContext = () => audio();
+// Start audio on the first click, tap or key press anywhere, as browsers require a user gesture. It stays listening
+// (a no-op while running) so audio also comes back if the browser suspends it later, e.g. after the computer sleeps.
+for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => { if (ac?.state !== 'running') unlockAudio(); }, { capture: true, passive: true });
 export const isMuted = () => muted;
 export function setMuted(m) {
   muted = m;

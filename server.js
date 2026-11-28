@@ -29,9 +29,11 @@ async function gemini(system, user, json = false) {
   return data.candidates?.[0]?.content?.parts?.map(p => p.text ?? '').join('') ?? '';
 }
 
-const speechPrompt = words =>
+// fluency 0..1: how far ZIBO's language has evolved. Low = mostly alien sounds, high = mostly taught words.
+const speechPrompt = (words, fluency = 1) =>
   `You are ZIBO, a small friendly alien who is learning human words. ` +
   `You may ONLY use these words: ${words.length ? words.join(', ') : '(none yet)'}; plus the alien sounds ${NOISES.join(', ')}. ` +
+  `Your language is still evolving: about ${Math.round((1 - fluency) * 100)}% of what you say should be alien sounds, and use an alien sound for anything you have no word for. ` +
   `Reply with 1 to 6 words, nothing else. Using any other word is forbidden.`;
 
 const COMMAND_PROMPT =
@@ -42,6 +44,7 @@ const COMMAND_PROMPT =
 // Trust boundary: everything from the browser is checked before it reaches the model.
 const cleanWords = w => (Array.isArray(w) ? w.filter(x => typeof x === 'string' && /^[a-z]{1,20}$/.test(x)).slice(0, 200) : []);
 const cleanText = t => (typeof t === 'string' ? t.slice(0, 300) : '');
+const cleanFluency = f => (Number.isFinite(f) ? Math.min(1, Math.max(0, f)) : 1);
 
 async function readBody(req) {
   let s = '';
@@ -59,11 +62,12 @@ async function api(req, res) {
 
   if (req.url === '/api/say') {
     const situation = cleanText(body.situation) || 'Say hello.';
-    let guard = guardSpeech(await gemini(speechPrompt(words), situation), words);
+    const fluency = cleanFluency(body.fluency);
+    let guard = guardSpeech(await gemini(speechPrompt(words, fluency), situation), words);
     let retried = false;
     if (!guard.ok) { // models sometimes slip in forbidden words: retry once, then the guard swaps them for noises
       retried = true;
-      guard = guardSpeech(await gemini(speechPrompt(words) + ' Your last reply broke the rule. Use ONLY the allowed words.', situation), words);
+      guard = guardSpeech(await gemini(speechPrompt(words, fluency) + ' Your last reply broke the rule. Use ONLY the allowed words.', situation), words);
     }
     return send(res, 200, { text: guard.text, retried, replaced: !guard.ok });
   }
