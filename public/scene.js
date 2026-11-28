@@ -3,8 +3,8 @@
 import { sfx } from './audio.js';
 import { PARTS, BROKEN, HALF, FIXED } from './story.js';
 import {
-  ITEM_COLORS, ZIB_BODY, ZIB_FACES, ZIB_FACE_AT, ZIB_TIP_AT, MOOD_TINT, ITEMS, QMARK, FLAME,
-  shipMap, SHIP_LIGHTS, paint, paintInto,
+  ITEM_COLORS, ZIB_BODY, ZIB_FACES, ZIB_FACE_AT, ZIB_TIP_AT, MOOD_TINT, ITEMS, QMARK, BANG, FLAME,
+  shipMap, SHIP_LIGHTS, SHIP_PARTS, paint, paintInto,
 } from './sprites.js';
 
 const P = window.Phaser;
@@ -94,11 +94,13 @@ function makeTextures(s) {
   faces.forEach((n, i) => tf.add(n, 0, i * 8, 0, 8, 5));
   for (const [name, map] of Object.entries(ITEMS)) for (const [color, swap] of Object.entries(ITEM_COLORS)) T.addCanvas(`${name}-${color}`, paint(map, swap));
   T.addCanvas('ship', paint(shipMap()));
+  for (const [id, part] of Object.entries(SHIP_PARTS)) for (const look of ['broken', 'half', 'fixed']) if (part[look]) T.addCanvas(`part-${id}-${look}`, paint(part[look]));
   const flame = canvas2d(16, 6);
   FLAME.forEach((m, i) => paintInto(flame.getContext('2d'), m, i * 8, 0));
   const tfl = T.addCanvas('flame', flame);
   tfl.add('f0', 0, 0, 0, 8, 6); tfl.add('f1', 0, 8, 0, 8, 6);
   T.addCanvas('qmark', paint(QMARK));
+  T.addCanvas('bang', paint(BANG));
   T.addCanvas('px', solid(1, 1));
   T.addCanvas('px2', solid(2, 2));
   T.addCanvas('plus', paint(['.6.', '666', '.6.']));
@@ -113,12 +115,13 @@ export function createScene(canvas) {
   let S = null, t = 0, epoch = 0, smokeOn = false;
   let resolveReady;
   const ready = new Promise(r => (resolveReady = r));
-  const zib = { x: ZIB_HOME, lift: 0, scale: 1, mood: 'idle', moodUntil: 0, facing: -1, walking: false, carrying: null, visible: true, blinkT: 0, nextBlink: 2 };
+  const zib = { x: ZIB_HOME, lift: 0, scale: 1, rot: 0, sx: 1, sy: 1, mood: 'idle', moodUntil: 0, facing: -1, walking: false, carrying: null, visible: true, blinkT: 0, nextBlink: 2 };
   const ship = { x: SHIP_X, y: GROUND, tilt: 0.32, levels: {}, visible: true, flying: false, falling: false };
   let items = [];
   const pending = new Set(); // resolvers of running tweens, so a reset never leaves an animation awaiting forever
   const G = {}; // Phaser objects
   const api = { onFrame: null };
+  let talkSource = () => 0, talk = 0; // 0..1 loudness of ZIBO's voice, for the talking animation
 
   // ---------- helpers ----------
   // Character moves are gameplay, so they still animate with reduced motion; shake, smoke and twinkling do not.
@@ -131,9 +134,14 @@ export function createScene(canvas) {
     });
   }
   const wait = ms => new Promise(r => setTimeout(r, reduced.matches ? Math.min(ms, 150) : ms));
+  // Short-lived effects (rings, ? and ! marks, shooting stars) destroy themselves when their tween ends. A reset kills
+  // all tweens, which would leave them frozen on screen, so they are tracked and cleared here too.
+  const effects = new Set();
+  const fx = obj => { effects.add(obj); obj.once('destroy', () => effects.delete(obj)); };
   function flush() {
     S?.tweens.killAll();
     [...pending].forEach(done => done());
+    [...effects].forEach(obj => obj.destroy());
   }
 
   async function walkTo(x) {
@@ -152,13 +160,72 @@ export function createScene(canvas) {
   function question() {
     if (!S) return;
     const q = S.add.image(Math.round(zib.x + 6), Math.round(GROUND - zib.lift - 26), 'qmark').setDepth(10);
-    S.tweens.add({ targets: q, y: q.y - 8, alpha: 0, duration: 1300, ease: 'Sine.easeOut', onComplete: () => q.destroy() });
+    S.tweens.add({ targets: q, y: q.y - 8, alpha: 0, duration: 1300, ease: 'Sine.easeOut', onComplete: () => q.destroy() }); fx(q);
   }
+
+  // ---------- reactions: one clear, different animation for "learned", "confused (???)" and "success" ----------
+  const tipPos = () => [zib.x + zib.facing * (-8 + ZIB_TIP_AT.x + 1) * zib.scale, GROUND - zib.lift - (20 - ZIB_TIP_AT.y) * zib.scale];
+  function ring(x, y, color, size = 14, ms = 700) {
+    if (!S) return;
+    const c = S.add.circle(x, y, 2).setStrokeStyle(1, color).setDepth(9);
+    c.isFilled = false;
+    S.tweens.add({ targets: c, radius: size, alpha: 0, duration: ms, ease: 'Sine.easeOut', onComplete: () => c.destroy() }); fx(c);
+  }
+  function popIcon(key, x, y, delay = 0, rise = 8) {
+    if (!S) return;
+    const q = S.add.image(Math.round(x), Math.round(y), key).setDepth(10).setScale(0).setAlpha(1);
+    S.tweens.add({ targets: q, scale: 1, duration: 140, delay, ease: 'Back.easeOut' });
+    S.tweens.add({ targets: q, y: q.y - (reduced.matches ? 0 : rise), alpha: 0, duration: 1100, delay: delay + 500, ease: 'Sine.easeIn', onComplete: () => q.destroy() }); fx(q);
+  }
+  async function squashHop(height = 8) {
+    if (reduced.matches) return;
+    await tween(zib, { sx: 1.25, sy: 0.75 }, 90);
+    await tween(zib, { sx: 0.85, sy: 1.2, lift: height }, 160, 'Quad.easeOut');
+    await tween(zib, { sx: 1, sy: 1, lift: 0 }, 260, 'Bounce.easeOut');
+  }
+  let reacting = ready; // reactions play one after another
+  const reactions = {
+    // Learned: antenna "!" and a pulse ring, a squash-and-stretch hop, sparkles.
+    learned() {
+      setMood('happy', 2000);
+      const [tx, ty] = tipPos();
+      ring(tx, ty, 0x8fd48a, 16);
+      setTimeout(() => ring(tx, ty, 0x7fd6e0, 22, 900), reduced.matches ? 0 : 150);
+      popIcon('bang', zib.x + 11, GROUND - zib.lift - 15, 0, 4); // beside the head: the speech bubble covers the space above it
+      burst('stars', 12, zib.x, GROUND - 12);
+      sfx.learn();
+      return squashHop(7);
+    },
+    // Confused: "? ? ?" pop up in an arc one by one while ZIBO tilts its head side to side.
+    async confused() {
+      setMood('confused', 2600);
+      // around the head, below where the speech bubble appears, so all three stay visible while ZIBO talks
+      const y = GROUND - zib.lift;
+      [[-12, -14], [12, -17], [-19, -6]].forEach(([dx, dy], i) => popIcon('qmark', zib.x + dx, y + dy, i * (reduced.matches ? 0 : 180), 3));
+      sfx.error();
+      if (reduced.matches) return;
+      for (const r of [0.18, -0.18, 0.12, -0.08]) await tween(zib, { rot: r }, 140);
+      await tween(zib, { rot: 0 }, 120);
+    },
+    // Success: a big jump with a full flip, a double ring and confetti.
+    async success() {
+      setMood('happy', 2600);
+      ring(zib.x, GROUND - 10, 0x8fd48a, 20, 800);
+      setTimeout(() => ring(zib.x, GROUND - 10, 0xf2c46d, 28, 1000), reduced.matches ? 0 : 160);
+      burst('stars', 26, zib.x, GROUND - 14);
+      sfx.tick();
+      if (reduced.matches) return;
+      await tween(zib, { sx: 1.2, sy: 0.8 }, 90);
+      await Promise.all([tween(zib, { lift: 18, sx: 1, sy: 1 }, 260, 'Quad.easeOut'), tween(zib, { rot: zib.facing * -Math.PI * 2 }, 520, 'Sine.easeInOut')]);
+      zib.rot = 0;
+      await tween(zib, { lift: 0 }, 300, 'Bounce.easeOut');
+    },
+  };
 
   function shootingStar() {
     if (!S || reduced.matches) return;
     const s = S.add.image(rand(110, 230), rand(6, 34), 'streak').setDepth(1).setOrigin(0, 0.5).setRotation(-0.35);
-    S.tweens.add({ targets: s, x: s.x - 70, y: s.y + 26, alpha: 0, duration: 750, onComplete: () => s.destroy() });
+    S.tweens.add({ targets: s, x: s.x - 70, y: s.y + 26, alpha: 0, duration: 750, onComplete: () => s.destroy() }); fx(s);
   }
 
   // ---------- Phaser scene ----------
@@ -181,7 +248,18 @@ export function createScene(canvas) {
     G.flame = s.add.sprite(0, -2, 'flame', 'f0').setOrigin(0.5, 0).setVisible(false);
     G.lights = SHIP_LIGHTS.map(l => s.add.image(l.x - SHIP_W / 2, l.y - SHIP_H, 'px2').setOrigin(0));
     G.lightGlows = SHIP_LIGHTS.map(l => s.add.image(l.x - SHIP_W / 2 + 1, l.y - SHIP_H + 1, 'glow').setBlendMode(P.BlendModes.ADD).setAlpha(0.35));
-    G.ship.add([G.flame, s.add.image(0, 0, 'ship').setOrigin(0.5, 1), ...G.lightGlows, ...G.lights]);
+    // visible parts (antenna, dish, tank, nozzle, fin), placed on the ship map's grid: map (x, y) = container (x - 22, y - 20)
+    G.parts = Object.fromEntries(PARTS.map(p => {
+      const { at: [x, y], fixed } = SHIP_PARTS[p.id], w = fixed[0].length, h = fixed.length; // centred, so a repair "pops" in place
+      return [p.id, s.add.image(x - SHIP_W / 2 + w / 2, y - SHIP_H + h / 2, `part-${p.id}-broken`)];
+    }));
+    G.ship.add([G.flame, ...Object.values(G.parts), s.add.image(0, 0, 'ship').setOrigin(0.5, 1), ...G.lightGlows, ...G.lights]);
+    // a calibrated scanner sweeps the yard now and then
+    s.time.addEvent({ delay: 2600, loop: true, callback: () => {
+      if (reduced.matches || !ship.visible || ship.flying || (ship.levels.scanner ?? BROKEN) !== FIXED) return;
+      const b = G.parts.scanner.getBounds();
+      ring(b.x + 1, b.y + 1, 0x7fd6e0, 10, 900);
+    } });
 
     G.zibShadow = s.add.image(ZIB_HOME, GROUND + 1, 'shadow').setAlpha(0.45).setDepth(6);
     G.zib = s.add.container(ZIB_HOME, GROUND).setDepth(7);
@@ -213,14 +291,20 @@ export function createScene(canvas) {
     zib.blinkT = Math.max(0, zib.blinkT - dt);
 
     const bob = zib.walking || reduced.matches ? 0 : Math.floor(t * 2) % 2;
-    G.zib.setVisible(zib.visible).setPosition(Math.round(zib.x), Math.round(GROUND - zib.lift - bob)).setScale(zib.facing * zib.scale, zib.scale);
+    // talking: follow the voice's real loudness (fast attack, slower release) and squash/stretch the body with it
+    const level = zib.visible ? talkSource() : 0;
+    talk = level > talk ? level : talk + (level - talk) * Math.min(1, dt * 12);
+    const tsx = reduced.matches ? 1 : 1 - 0.08 * talk, tsy = reduced.matches ? 1 : 1 + 0.14 * talk;
+    // rotate around the body's centre (10px up), not the feet, so a flip doesn't swing ZIBO's head into the ground
+    const pivot = 10 * zib.scale * zib.sy;
+    G.zib.setVisible(zib.visible).setPosition(Math.round(zib.x - pivot * Math.sin(zib.rot)), Math.round(GROUND - zib.lift - bob - pivot + pivot * Math.cos(zib.rot))).setScale(zib.facing * zib.scale * zib.sx * tsx, zib.scale * zib.sy * tsy).setRotation(zib.rot);
     G.zibShadow.setVisible(zib.visible).setPosition(Math.round(zib.x), GROUND + 1).setAlpha(0.45 * Math.max(0, 1 - zib.lift / 30)).setScale(zib.scale, 1);
     if (zib.walking && G.body.anims.currentAnim?.key !== 'walk') G.body.play('walk');
     if (!zib.walking && G.body.anims.isPlaying) { G.body.stop(); G.body.setFrame('stand'); }
     G.face.setFrame(zib.blinkT > 0 && zib.mood !== 'happy' ? 'blink' : zib.mood);
     const tint = MOOD_TINT[zib.mood] ?? MOOD_TINT.idle;
     G.tip.setTint(tint);
-    G.tipGlow.setTint(tint).setAlpha(0.18 + 0.1 * Math.sin(t * 4));
+    G.tipGlow.setTint(tint).setAlpha(0.18 + 0.1 * Math.sin(t * 4) + 0.6 * talk); // the antenna lights up as ZIBO speaks
 
     for (const it of items) {
       if (!it.sprite) it.sprite = S.add.image(0, 0, `${it.name}-${it.color}`).setOrigin(0.5, it.name === 'ball' ? 0.5 : 1).setDepth(6);
@@ -238,6 +322,11 @@ export function createScene(canvas) {
       G.lights[i].setTint(col);
       G.lightGlows[i].setTint(col).setAlpha(level === FIXED ? 0.45 : 0.25);
     });
+    for (const p of PARTS) {
+      const level = ship.levels[p.id] ?? BROKEN, part = SHIP_PARTS[p.id];
+      const look = level === FIXED ? 'fixed' : level === HALF ? (part.half ? 'half' : 'fixed') : 'broken';
+      if (G.parts[p.id].texture.key !== `part-${p.id}-${look}`) G.parts[p.id].setTexture(`part-${p.id}-${look}`);
+    }
     G.flame.setVisible(ship.flying);
     if (ship.flying && !G.flame.anims.isPlaying) G.flame.play('burn');
 
@@ -281,7 +370,8 @@ export function createScene(canvas) {
       items = list.map(i => ({ ...i, x: toStage(i.x), home: toStage(i.x), y: 0, spin: 0, scale: 1, alpha: 1, done: false, held: false }));
       Object.assign(ship, { x: SHIP_X, y: GROUND, levels: { ...shipLevels }, visible: true, flying: false, falling: false });
       ship.tilt = tiltFor(ship.levels);
-      Object.assign(zib, { x: ZIB_HOME, lift: 0, scale: 1, mood: 'idle', moodUntil: 0, facing: -1, walking: false, carrying: null, visible: !hideZib });
+      for (const img of Object.values(G.parts ?? {})) img.setScale(1).clearTint(); // in case a repair pop was cut short
+      Object.assign(zib, { x: ZIB_HOME, lift: 0, scale: 1, rot: 0, sx: 1, sy: 1, mood: 'idle', moodUntil: 0, facing: -1, walking: false, carrying: null, visible: !hideZib });
       G.fire?.stop();
     },
 
@@ -379,11 +469,23 @@ export function createScene(canvas) {
       zib.facing = -1;
     },
 
-    repair(part, level = FIXED) {
-      ship.levels[part] = Math.max(ship.levels[part] ?? BROKEN, level);
+    // The part snaps into place: a flash and sparks on it, then it pops back to size with stars. Resolves when done.
+    async repair(part, level = FIXED) {
+      const before = ship.levels[part] ?? BROKEN;
+      ship.levels[part] = Math.max(before, level);
       tween(ship, { tilt: tiltFor(ship.levels) }, 700);
-      burst('stars', 30, SHIP_X, GROUND - 14);
+      const img = G.parts?.[part];
+      if (!img || ship.levels[part] === before) { burst('stars', 30, SHIP_X, GROUND - 14); return; }
+      const b = img.getBounds(), cx = b.centerX, cy = b.centerY;
+      burst('sparks', 14, cx, cy);
+      ring(cx, cy, ship.levels[part] === FIXED ? 0x8fd48a : 0xf2c46d, 12, 700);
+      img.setTintFill(0xffffff);
+      await tween(img, { scale: reduced.matches ? 1 : 1.6 }, 140, 'Quad.easeOut');
+      img.clearTint();
+      await tween(img, { scale: 1 }, reduced.matches ? 0 : 380, 'Back.easeOut');
+      burst('stars', 18, cx, cy);
     },
+    partLevels: () => ({ ...ship.levels }),
 
     // ZIBO walks over, looks at the broken ship, and comes back sad.
     async inspect() {
@@ -405,8 +507,14 @@ export function createScene(canvas) {
       tween(zib, { lift: 12 }, 200, 'Quad.easeOut').then(() => tween(zib, { lift: 0 }, 380, 'Bounce.easeOut'));
     },
     confused() { setMood('confused', 2400); question(); },
+    // kind: 'learned' | 'confused' | 'success'. Resolves when the animation ends.
+    // Queued, so a "learned" hop and a "success" flip never fight over the same pose.
+    react: kind => (reacting = reacting.then(() => reactions[kind]?.()).catch(() => {})),
     sparkleZib() { burst('stars', 12, zib.x, GROUND - 12); },
     setMood,
+    currentMood: () => zib.mood,
+    setTalkSource: fn => { talkSource = fn; },
+    talkLevel: () => talk,
     find: cmd => items.find(i => !i.done && i.name === cmd.object && (!cmd.color || i.color === cmd.color)),
     describe: () => items.filter(i => !i.done).map(i => `${i.color} ${i.name}`).join(', ') || 'no objects',
     zibAnchor: () => ({ x: zib.x / W, y: (GROUND - zib.lift - 25 * zib.scale) / H }),

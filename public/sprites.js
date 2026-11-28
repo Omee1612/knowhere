@@ -91,6 +91,7 @@ export const ITEMS = {
 };
 
 export const QMARK = ['.rrr.', 'r...r', '....r', '...r.', '..r..', '.....', '..r..'];
+export const BANG = ['aa', 'aa', 'aa', 'aa', '..', 'aa']; // the "I learned it!" mark above ZIBO's antenna
 
 export const FLAME = [
   ['..d66d..', '.dc66cd.', '..dccd..', '..dccd..', '...dd...', '...d....'],
@@ -115,6 +116,38 @@ export function shipMap() {
   return out.map(r => r.join(''));
 }
 export const SHIP_LIGHTS = [8, 15, 22, 29, 36].map(x => ({ x, y: 13 })); // one per ship system, pixel positions on the ship map
+
+// One visible part per ship system, so every repair changes the ship you can see (not just a light).
+// at: [x, y] of the part's top-left pixel on the ship map's grid (it may stick out past the 44 x 20 hull).
+// half: the "online but not calibrated" look; parts without one show 'fixed' when half-repaired.
+export const SHIP_PARTS = {
+  comms: { // antenna on top of the dome: bent and dark when broken, upright with a cyan beacon when fixed
+    at: [20, -4],
+    broken: ['.....', '.....', '5....', '.5...', '..5..', '..5..', '.444.'],
+    fixed: ['..g..', '.g6g.', '..g..', '..5..', '..5..', '..5..', '.444.'],
+  },
+  scanner: { // dish on the left of the dome: a snapped stub, then a dish with an amber (uncalibrated) or cyan eye
+    at: [8, 0],
+    broken: ['.......', '.......', '.......', '.......', '....544', '.....44'],
+    half: ['55.....', '5h5....', '.5h5...', '..5hc..', '...5544', '.....44'],
+    fixed: ['55.....', '5h5....', '.5h5...', '..5hg..', '...5544', '.....44'],
+  },
+  fuel: { // tank on the right of the hull: cracked and empty, then blue with a full green gauge
+    at: [32, 5],
+    broken: ['.44444.', '45e4..4', '4544.54', '.44444.'],
+    fixed: ['.55555.', '5fffaa5', '5fffaa5', '.55555.'],
+  },
+  engine: { // exhaust nozzle at the back: cracked and cold, then glowing
+    at: [43, 11],
+    broken: ['44..', '4.3.', '43..', '44..'],
+    fixed: ['44c.', '4ddc', '4ddc', '44c.'],
+  },
+  nav: { // tail fin with a navigation light: snapped off, then whole with a green light
+    at: [-3, 7],
+    broken: ['....', '....', '....', '.4..', '..44', '...4'],
+    fixed: ['a...', 'ff..', '.ff.', '.fff', '..ff', '...f'],
+  },
+};
 
 // Paint maps onto a canvas. `swap` maps extra characters (like X/Y/Z) to colours.
 export function paintInto(ctx, map, ox = 0, oy = 0, swap = {}) {
@@ -152,6 +185,7 @@ export const ICONS = {
   eye: ['..###..', '.#...#.', '#..#..#', '#.###.#', '#..#..#', '.#...#.', '..###..'],
   chip: ['.#.#.#.', '#######', '#.....#', '#.###.#', '#.....#', '#######', '.#.#.#.'],
   chat: ['#######', '#.....#', '#.#.#.#', '#.....#', '#######', '.#.....', '#......'],
+  note: ['...####', '...#..#', '...#..#', '...#..#', '.###.##', '####.##', '.##....'],
 };
 
 export const pixelSvg = rows =>

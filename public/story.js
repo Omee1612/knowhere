@@ -2,13 +2,19 @@
 // ZIBO's lines may only use alien noises or words the player has taught by that point (the guard enforces it).
 // Intro steps are narration lines, or { act, object, color, outcome } / { act: 'inspect' } cutscenes.
 
-export const PARTS = [
-  { id: 'comms', label: 'Comms' },
-  { id: 'scanner', label: 'Scanner' },
-  { id: 'fuel', label: 'Fuel' },
-  { id: 'engine', label: 'Engine' },
-  { id: 'nav', label: 'Nav' },
+export const PARTS = [ // piece: the visible part of the ship each system repairs (drawn from SHIP_PARTS in sprites.js)
+  { id: 'comms', label: 'Comms', piece: 'antenna' },
+  { id: 'scanner', label: 'Scanner', piece: 'scanner dish' },
+  { id: 'fuel', label: 'Fuel', piece: 'fuel tank' },
+  { id: 'engine', label: 'Engine', piece: 'engine nozzle' },
+  { id: 'nav', label: 'Nav', piece: 'tail fin' },
 ];
+
+// Which systems a chapter moved forward (broken → half → fixed), with their new level.
+export function repairsIn(index) {
+  const before = shipBefore(index), after = shipBefore(index + 1);
+  return PARTS.filter(p => after[p.id] > before[p.id]).map(p => ({ ...p, level: after[p.id] }));
+}
 export const BROKEN = 0, HALF = 1, FIXED = 2; // ship system states: red, amber, green
 
 const N = text => ({ who: 'narrator', text });

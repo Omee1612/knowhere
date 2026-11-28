@@ -1,5 +1,6 @@
 // Talks to the server (Gemini). If the server or Gemini is unavailable, falls back to offline behaviour.
 import { parseLocally } from './rules.js';
+import { alienLine, fluency } from './language.js';
 
 async function post(path, body) {
   const res = await fetch(path, {
@@ -12,15 +13,13 @@ async function post(path, body) {
   return res.json();
 }
 
-const offlineLine = words =>
-  words.length ? `${words[Math.floor(Math.random() * words.length)]} blip!` : 'zrrk meep?';
-
-export async function say(situation, words) {
+// about: the concepts ZIBO is talking about (taught ones become words, unknown ones alien noises); mood shapes the ending.
+export async function say(situation, words, { about = [], mood = 'idle' } = {}) {
   try {
-    return { ...(await post('/api/say', { situation, words })), online: true };
+    return { ...(await post('/api/say', { situation, words, fluency: fluency(words) })), online: true };
   } catch (e) {
     console.warn('Alien speech offline:', e.message);
-    return { text: offlineLine(words), online: false };
+    return { text: alienLine(about, words, { mood }), online: false };
   }
 }
 

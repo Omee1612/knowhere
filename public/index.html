@@ -41,89 +41,144 @@
       <div class="brand"><span class="brand-dot" aria-hidden="true"></span>Teach the Alien</div>
       <div class="chapter-label" id="chapter-label"></div>
       <div class="topbar-right">
+        <span class="lang" id="lang" role="status" aria-live="polite"><b id="lang-count">0</b><span id="lang-unit">words</span><span class="lang-bar" aria-hidden="true"><i id="lang-fill"></i></span></span>
         <span class="net" id="net-status"><i></i>AI voice: waiting</span>
-        <button id="btn-sound" class="icon-btn" aria-label="Mute sound"></button>
+        <div class="audio-controls" role="group" aria-label="Sound settings">
+          <button id="btn-music" class="icon-btn" type="button" aria-pressed="true"></button>
+          <label class="sr-only" for="music-vol">Music volume</label>
+          <input id="music-vol" class="vol" type="range" min="0" max="100" step="1" title="Music volume">
+          <button id="btn-voice" class="icon-btn" type="button" aria-pressed="false" hidden></button>
+          <button id="btn-sound" class="icon-btn" aria-label="Mute sound"></button>
+        </div>
       </div>
     </header>
 
     <div class="layout">
-      <div class="stage-col">
-        <div class="stage" id="stage">
-          <div class="scene-wrap">
-            <canvas id="scene" role="img" aria-label="Your backyard at night: ZIBO the alien, some Earth objects and a crashed spaceship"></canvas>
-            <div class="bubble" id="bubble" hidden><span id="bubble-text" aria-live="polite"></span></div>
-          </div>
-
-          <div class="mission glass" id="mission">
-            <div class="mission-head">
-              <span class="mission-title">Mission</span>
-              <div class="ship-status" id="ship-status" aria-label="Ship repairs"></div>
-            </div>
-            <ol class="objectives" id="objectives"></ol>
-          </div>
-
-          <div class="toast" id="toast" role="status" aria-live="polite"></div>
-
-          <div class="chapter-card" id="chapter-card" hidden>
-            <span id="cc-num"></span>
-            <strong id="cc-title"></strong>
-            <em id="cc-sub"></em>
-          </div>
-
-          <p id="scene-desc" class="sr-only" aria-live="polite"></p>
+      <!-- main column: every block here shares the same left and right edges -->
+      <main class="main-col">
+        <div class="mission-strip" id="mission">
+          <span class="mission-title">Mission</span>
+          <span class="obj-count" id="obj-count"></span>
+          <ol class="objectives" id="objectives"></ol>
+          <span class="ship-progress" id="ship-progress"></span>
+          <div class="ship-status" id="ship-status" aria-label="Ship repairs"></div>
         </div>
 
-        <div class="dialog glass" id="dialog" hidden>
+        <div class="stage-frame">
+          <div class="stage" id="stage">
+            <div class="scene-wrap">
+              <canvas id="scene" role="img" aria-label="Your backyard at night: ZIBO the alien, some Earth objects and a crashed spaceship"></canvas>
+              <div class="bubble" id="bubble" hidden><span id="bubble-text" aria-live="polite"></span></div>
+            </div>
+
+            <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+            <div class="chapter-card" id="chapter-card" hidden>
+              <span id="cc-num"></span>
+              <strong id="cc-title"></strong>
+              <em id="cc-sub"></em>
+            </div>
+
+            <p id="scene-desc" class="sr-only" aria-live="polite"></p>
+          </div>
+        </div>
+
+        <div class="dialog" id="dialog" hidden>
           <div class="dialog-who" id="dialog-who"></div>
           <p class="dialog-text" id="dialog-text" aria-live="polite"></p>
           <button class="dialog-next" id="dialog-next" type="button">Continue <span aria-hidden="true">&#9656;</span></button>
         </div>
 
-        <form class="command-bar glass" id="command-form" autocomplete="off">
+        <form class="command-bar" id="command-form" autocomplete="off">
           <span class="command-icon" aria-hidden="true"></span>
           <label class="sr-only" for="cmd">Tell ZIBO what to do</label>
           <input id="cmd" maxlength="100" placeholder="Tell ZIBO what to do&hellip;  e.g. &ldquo;take cup&rdquo;">
-          <button class="btn btn-primary" id="go" type="submit">Go</button>
+          <button class="btn btn-ghost btn-sm" id="go" type="submit">Go</button>
         </form>
         <div class="quick" id="quick-words" aria-label="Quick words: click to add to your instruction"></div>
-      </div>
 
-      <aside class="console glass" aria-labelledby="console-h">
-        <div class="console-head">
-          <h2 id="console-h">Teaching console</h2>
-          <span id="vision-status" class="pill loading">Waking ZIBO&rsquo;s eyes&hellip;</span>
+        <div class="panels" id="panels">
+          <section id="fix" class="card fix" hidden aria-labelledby="fix-h"></section>
+
+          <details class="panel" id="panel-map" data-key="map" open>
+            <summary>
+              <h3>ZIBO&rsquo;s brain map</h3>
+              <button type="button" class="help-btn" aria-expanded="false" aria-controls="map-help" title="What is this?">?</button>
+            </summary>
+            <p class="panel-help" id="map-help" hidden>Each dot is one picture you taught, squashed from 512 numbers to 2 (PCA). Close dots looked alike to ZIBO. When you test something it appears as a white dot, linked to its 3 nearest memories. Percentages are measured on all 512 numbers, so they are more exact than the map.</p>
+            <p class="panel-empty" id="map-empty">Teach ZIBO a word, and each picture appears here as a dot.</p>
+            <div class="map-body" id="map-body" hidden>
+              <canvas id="brain-map" class="brain-map" role="img" aria-label="ZIBO's brain map"></canvas>
+              <div class="map-legend"><span id="map-count" class="count"></span><span id="map-legend" class="map-keys"></span></div>
+              <div id="map-near" class="map-near" aria-live="polite"></div>
+            </div>
+          </details>
+
+          <details class="panel" id="panel-mind" data-key="mind" open>
+            <summary>
+              <h3>ZIBO&rsquo;s mind</h3>
+              <button type="button" class="help-btn" aria-expanded="false" aria-controls="mind-help" title="What is this?">?</button>
+            </summary>
+            <p class="panel-help" id="mind-help" hidden>ZIBO compares what it sees with every picture you taught. It is sure when its best guess passes the yellow 80% line and beats the next guess by 4 points; otherwise it says &ldquo;???&rdquo;. More varied examples make it smarter.</p>
+            <div id="mind" class="mind"><p class="panel-empty" id="mind-empty">Teach ZIBO a word, then ask &ldquo;What is this?&rdquo;</p></div>
+          </details>
+        </div>
+      </main>
+
+      <!-- right column: teaching controls, then the dictionary and the accuracy meter -->
+      <aside class="console" aria-labelledby="console-h">
+        <div class="teach-box">
+          <div class="console-head">
+            <h2 id="console-h" class="sr-only">Teaching console</h2>
+            <div class="segmented" role="tablist" aria-label="How to show ZIBO things">
+              <button id="tab-camera" role="tab" aria-selected="true">Camera</button>
+              <button id="tab-draw" role="tab" aria-selected="false">Draw</button>
+            </div>
+            <span id="vision-status" class="pill loading">Waking ZIBO&rsquo;s eyes&hellip;</span>
+          </div>
+          <div class="viewport" id="viewport">
+            <video id="video" autoplay playsinline muted aria-label="Camera preview"></video>
+            <canvas id="draw" width="280" height="280" hidden tabindex="0" aria-label="Drawing pad: draw with mouse, finger or pen. Ctrl+Z undoes the last stroke."></canvas>
+            <div class="finder" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
+          </div>
+          <div class="draw-tools" id="draw-tools" hidden>
+            <div class="swatches" id="swatches" role="radiogroup" aria-label="Pen colour"></div>
+            <div class="draw-actions">
+              <button id="undo-draw" class="btn btn-ghost btn-sm" type="button" title="Undo the last stroke (Ctrl+Z)">Undo</button>
+              <button id="clear-draw" class="btn btn-ghost btn-sm" type="button">Clear</button>
+            </div>
+          </div>
+
+          <form class="teach-row" id="teach-form" autocomplete="off">
+            <label class="sr-only" for="word">Word to teach</label>
+            <input id="word" maxlength="20" placeholder="Name it, e.g. cup">
+            <button id="teach" class="btn btn-primary btn-teach" type="submit">Teach</button>
+          </form>
+          <div class="ask-row">
+            <button id="test" class="btn btn-secondary" type="button">What is this?</button>
+            <button id="add-test" class="btn btn-ghost btn-sm" type="button" title="Save this picture as a test example. ZIBO never learns from it.">+ Test</button>
+          </div>
         </div>
 
-        <div class="segmented" role="tablist" aria-label="How to show ZIBO things">
-          <button id="tab-camera" role="tab" aria-selected="true">Camera</button>
-          <button id="tab-draw" role="tab" aria-selected="false">Draw</button>
-        </div>
-        <div class="viewport" id="viewport">
-          <video id="video" autoplay playsinline muted aria-label="Camera preview"></video>
-          <canvas id="draw" width="280" height="280" hidden aria-label="Drawing pad"></canvas>
-          <div class="finder" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
-        </div>
-        <div class="draw-tools" id="draw-tools" hidden>
-          <div class="swatches" id="swatches" role="radiogroup" aria-label="Pen colour"></div>
-          <button id="clear-draw" class="btn btn-ghost btn-sm" type="button">Clear</button>
-        </div>
+        <div class="side-panels">
+          <details class="panel" id="panel-dict" data-key="dict" open>
+            <summary>
+              <h3>ZIBO&rsquo;s dictionary</h3>
+              <span id="vocab-count" class="count"></span>
+            </summary>
+            <div id="dictionary" class="dictionary"></div>
+          </details>
 
-        <form class="teach-row" id="teach-form" autocomplete="off">
-          <label class="sr-only" for="word">Word to teach</label>
-          <input id="word" maxlength="20" placeholder="Name it, e.g. cup">
-          <button id="teach" class="btn btn-primary" type="submit">Teach</button>
-        </form>
-        <button id="test" class="btn btn-secondary btn-block" type="button">What is this?</button>
-
-
-        <section class="card">
-          <h3>ZIBO&rsquo;s dictionary <span id="vocab-count" class="count"></span></h3>
-          <div id="dictionary" class="dictionary"></div>
-        </section>
-        <section class="card">
-          <h3>ZIBO&rsquo;s mind</h3>
-          <div id="mind" class="mind"><p class="muted">Ask &ldquo;What is this?&rdquo; to look inside ZIBO&rsquo;s head.</p></div>
-        </section>
+          <details class="panel panel-acc" id="panel-acc" data-key="acc" open>
+            <summary>
+              <h3>Accuracy</h3>
+              <span id="acc-count" class="sr-only"></span>
+              <button type="button" class="help-btn" aria-expanded="false" aria-controls="acc-help" title="How does this work?">?</button>
+            </summary>
+            <p class="panel-help" id="acc-help" hidden>Name a picture and press &ldquo;+ Test&rdquo; to set it aside as a test. ZIBO never learns from test pictures, so they show how well it handles things it hasn&rsquo;t seen. Add a few per word. After every new example, ZIBO is re-checked on all of them; &ldquo;???&rdquo; counts as wrong.</p>
+            <div id="accuracy" class="accuracy"></div>
+          </details>
+        </div>
       </aside>
     </div>
   </section>
